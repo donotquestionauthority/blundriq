@@ -11,6 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 
@@ -18,12 +19,24 @@ from core import secrets
 
 _pool: ConnectionPool[psycopg.Connection[DictRow]] | None = None
 
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def _dsn() -> str:
+    """The DSN from core/secrets.py, asking for TLS when it states no `sslmode` and the server is
+    reached over a network: libpq's own default, `prefer`, goes on in plaintext when TLS is refused.
+    A stated `sslmode` (`verify-full`, say) is used as written, and a local server needs none."""
+    dsn = secrets.database().database_url
+    params = conninfo_to_dict(dsn)
+    hosts = [h for key in ("host", "hostaddr") for h in str(params.get(key) or "").split(",") if h]
+    if "sslmode" in params or all(h in _LOCAL_HOSTS or h.startswith("/") for h in hosts):
+        return dsn
+    return make_conninfo(dsn, sslmode="require")
+
 
 def connect(*, autocommit: bool = False) -> psycopg.Connection[DictRow]:
     """A fresh connection with dict rows. Caller owns the transaction and closes it."""
-    return psycopg.Connection[DictRow].connect(
-        secrets.database().database_url, autocommit=autocommit, row_factory=dict_row
-    )
+    return psycopg.Connection[DictRow].connect(_dsn(), autocommit=autocommit, row_factory=dict_row)
 
 
 def pool() -> ConnectionPool[psycopg.Connection[DictRow]]:
@@ -31,7 +44,7 @@ def pool() -> ConnectionPool[psycopg.Connection[DictRow]]:
     global _pool
     if _pool is None:
         _pool = ConnectionPool(
-            secrets.database().database_url,
+            _dsn(),
             connection_class=psycopg.Connection[DictRow],
             min_size=1,
             max_size=4,

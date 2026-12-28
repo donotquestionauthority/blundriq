@@ -5,6 +5,7 @@ download the engine the constants name."""
 
 from __future__ import annotations
 
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -120,6 +121,23 @@ def test_both_workflows_download_the_engine_the_constants_name() -> None:
         assert len(downloads) == 1, path.name
         assert f"/releases/download/sf_{STOCKFISH_VERSION}/" in downloads[0], path.name
         assert "/usr/local/bin/stockfish" in downloads[0]
+
+
+def test_actions_and_downloads_are_pinned_by_content() -> None:
+    """A tag or a release asset can be replaced after the fact, and the scheduled job holds the
+    database secret: an action is named by commit, a download is checked against its hash before
+    anything opens it."""
+    for path in (WORKFLOW, CI):
+        doc = yaml.safe_load(path.read_text())
+        steps = [step for job in doc["jobs"].values() for step in job["steps"]]
+        for action in (step["uses"] for step in steps if "uses" in step):
+            assert re.fullmatch(r"[\w-]+/[\w-]+@[0-9a-f]{40}", action), action
+        for run in (step["run"] for step in steps if "curl " in step.get("run", "")):
+            assert run.count("curl ") == 1, run
+            fetch, check = run.strip().splitlines()[:2]
+            target = re.fullmatch(r"curl -sSL -o (\S+) https://\S+", fetch)
+            assert target, fetch
+            assert re.fullmatch(rf'echo "[0-9a-f]{{64}}  {re.escape(target[1])}" \| sha256sum -c -', check), check
 
 
 def test_a_failed_keepalive_sends_the_application_alert() -> None:
