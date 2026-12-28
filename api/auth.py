@@ -2,13 +2,14 @@
 
 Replaces the old JWT + refresh-token + RLS design. The password is checked
 against PASSWORD_HASH (bcrypt, from core/secrets.py); the session cookie is a
-timestamp signed with SESSION_SECRET (itsdangerous), so the server keeps no
-session table. Logging out clears the cookie; rotating SESSION_SECRET logs
+timestamp signed with SESSION_SECRET (itsdangerous, HMAC-SHA-256), so the server
+keeps no session table. Logging out clears the cookie; rotating SESSION_SECRET logs
 every device out at once.
 """
 
 from __future__ import annotations
 
+import hashlib
 from typing import Annotated
 
 import bcrypt
@@ -22,7 +23,8 @@ SESSION_MAX_AGE_SECONDS = 30 * 24 * 3600
 
 
 def _signer() -> TimestampSigner:
-    return TimestampSigner(secrets.api().session_secret, salt="session")
+    # The library's default digest is SHA-1. HMAC-SHA-256 keeps a 128-bit margin against a quantum search.
+    return TimestampSigner(secrets.api().session_secret, salt="session", digest_method=hashlib.sha256)
 
 
 def verify_password(password: str) -> bool:

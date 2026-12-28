@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections.abc import Callable
 from datetime import datetime
@@ -5,6 +6,9 @@ from datetime import datetime
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from itsdangerous import TimestampSigner
+
+from core import secrets
 
 
 @pytest.fixture()
@@ -45,6 +49,15 @@ def test_login_logout_flow(client: TestClient) -> None:
     assert good.status_code == 200 and good.json()["daily_puzzle_target"] == 15
     client.post("/logout")
     assert client.get("/me").status_code == 401
+
+
+def test_the_session_cookie_is_signed_with_sha256(client: TestClient) -> None:
+    """A cookie signed under the library's default digest, SHA-1, with the right secret is refused."""
+    secret = secrets.api().session_secret
+    old = TimestampSigner(secret, salt="session", digest_method=hashlib.sha1).sign(b"1").decode()
+    new = TimestampSigner(secret, salt="session", digest_method=hashlib.sha256).sign(b"1").decode()
+    for cookie, status in ((old, 401), (new, 200)):
+        assert client.get("/me", headers={"Cookie": f"bq_session={cookie}"}).status_code == status
 
 
 def test_startup_fails_closed_without_secrets(monkeypatch: pytest.MonkeyPatch) -> None:

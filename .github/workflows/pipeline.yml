@@ -29,18 +29,20 @@ jobs:
       actions: write # the keepalive step re-enables this workflow
     steps:
       # The token can write to Actions in this job (the keepalive); nothing but that step gets it.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+          check-latest: true # the newest 3.14 patch, not the one the runner image happens to carry
           cache: pip
       # The pipeline refuses any other version (core/analysis/engine.py), so a wrong download
       # fails the analysis step, not the stamp. Stockfish 19 ships one universal Linux binary.
       - name: Stockfish 19 (pinned to core/constants.STOCKFISH_VERSION)
         run: |
           curl -sSL -o /tmp/sf.tgz https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz
+          echo "9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f  /tmp/sf.tgz" | sha256sum -c -
           tar -xzf /tmp/sf.tgz -C /tmp
           sudo install -m 755 "$(find /tmp/stockfish -type f -name 'stockfish-linux-x86-64-universal')" /usr/local/bin/stockfish
           printf 'uci\nquit\n' | stockfish | head -1

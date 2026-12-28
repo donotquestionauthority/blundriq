@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # The three lock files and the one command that writes each.
 #   bash tools/locks.sh          re-resolve after a pyproject.toml / build.in change, keeping every other pin
-#   bash tools/locks.sh upgrade  move every pin to the newest release (a deliberate upgrade)
+#   bash tools/locks.sh upgrade  move every pin to the newest release at least a week old (a deliberate
+#                                upgrade): a poisoned release is usually found and pulled within days.
+#                                A security fix younger than that: UPGRADE_MIN_AGE="1 day" bash tools/locks.sh upgrade
+#                                (a plain upgrade within the week moves it back)
 #   bash tools/locks.sh check    fail if any lock is not what its command writes (CI)
 # Needs uv at the version CI uses (below): another version may write the same pins differently.
 # Installs never use uv; they read the locks with pip (tools/install.sh).
@@ -30,7 +33,7 @@ for spec in "pyproject.toml requirements.lock" "pyproject.toml requirements-dev.
   # shellcheck disable=SC2086
   case "$mode" in
     compile) compile "$src" "$lock" $extra ;;
-    upgrade) compile "$src" "$lock" $extra --upgrade ;;
+    upgrade) compile "$src" "$lock" $extra --upgrade --exclude-newer "${UPGRADE_MIN_AGE:-7 days}" ;;
     check)
       tmp="$(mktemp)"
       cp "$lock" "$tmp"
